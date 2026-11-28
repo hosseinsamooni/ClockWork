@@ -182,31 +182,27 @@ public final class ClockWorkViewModel {
         errorMessage = nil
         let service = self.service
 
-        Task.detached(priority: .userInitiated) { [weak self] in
+        Task { @MainActor [weak self] in
             do {
-                try operation(service)
-                await MainActor.run {
-                    guard let self else { return }
-                    self.isApplying = false
-                    self.refresh()
-                    if syncManualDateOnSuccess {
-                        self.manualDate = self.now
-                    }
-                    if isPrivileged {
-                        self.scheduleDelayedRefresh()
-                    }
+                try await Task.detached(priority: .userInitiated) {
+                    try operation(service)
+                }.value
+                guard let self else { return }
+                self.isApplying = false
+                self.refresh()
+                if syncManualDateOnSuccess {
+                    self.manualDate = self.now
+                }
+                if isPrivileged {
+                    self.scheduleDelayedRefresh()
                 }
             } catch ClockWorkError.authorizationCancelled {
-                await MainActor.run {
-                    self?.isApplying = false
-                    self?.refresh()
-                }
+                self?.isApplying = false
+                self?.refresh()
             } catch {
-                await MainActor.run {
-                    self?.isApplying = false
-                    self?.errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                    self?.refresh()
-                }
+                self?.isApplying = false
+                self?.errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self?.refresh()
             }
         }
     }
