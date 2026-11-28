@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `AGENTS.md` includes concise navigation pointers to the core library, menu bar app, CLI, tests, packaging script, and Raycast scripts
-- [ ] `AGENTS.md` notes the `codebase-memory-mcp` indexing status (or reflects that it is indexed) so agents do not waste turns on failed `list_projects` lookups
-- [ ] `AGENTS.md` remains brief and pointer-focused without duplicating file contents or build scripts
+- [x] `AGENTS.md` includes concise navigation pointers to the core library, menu bar app, CLI, tests, packaging script, and Raycast scripts
+- [x] `AGENTS.md` notes the `codebase-memory-mcp` indexing status (or reflects that it is indexed) so agents do not waste turns on failed `list_projects` lookups
+- [x] `AGENTS.md` remains brief and pointer-focused without duplicating file contents or build scripts
