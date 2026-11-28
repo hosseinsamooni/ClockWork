@@ -1,5 +1,7 @@
 # ClockWork
 
+![macOS](https://img.shields.io/badge/macOS-14%2B-blue) ![Swift](https://img.shields.io/badge/Swift-6.0%2B-orange) ![License](https://img.shields.io/badge/license-MIT-green)
+
 A lightweight macOS Menu Bar app, CLI (`clockwork`), and Raycast Script Commands suite to view and manage macOS **Date & Time**, **Time Zone**, **NTP Source**, **24-Hour Time**, and **System Region** from one place.
 
 ## Features
