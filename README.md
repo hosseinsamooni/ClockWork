@@ -1,6 +1,6 @@
 # ClockWork
 
-![macOS](https://img.shields.io/badge/macOS-14%2B-blue) ![Swift](https://img.shields.io/badge/Swift-6.0%2B-orange) ![License](https://img.shields.io/badge/license-MIT-green)
+![CI](https://github.com/hosseinsamooni/ClockWork/actions/workflows/ci.yml/badge.svg) ![macOS](https://img.shields.io/badge/macOS-14%2B-blue) ![Swift](https://img.shields.io/badge/Swift-6.0%2B-orange) ![License](https://img.shields.io/badge/license-MIT-green)
 
 A lightweight macOS Menu Bar app, CLI (`clockwork`), and Raycast Script Commands suite to view and manage macOS **Date & Time**, **Time Zone**, **NTP Source**, **24-Hour Time**, and **System Region** from one place.
 
@@ -106,3 +106,17 @@ clockwork list-regions [query]
 | `clockwork-toggle-auto-timezone.sh` | Toggle Automatic Time Zone | Toggle, enable, or disable automatic time zone |
 | `clockwork-set-ntp.sh` | Set NTP Time Source | Set the NTP server host (e.g. `time.apple.com`) |
 | `clockwork-set-datetime.sh` | Set Manual Date & Time | Set manual date & time (`YYYY-MM-DD HH:MM:SS`) |
+
+## Development
+
+```bash
+swift build          # build all targets
+swift test           # run the test suite
+./scripts/setup-hooks.sh   # enable the repo's git hooks
+```
+
+Issues and specs are tracked as local markdown files under `.scratch/<feature>/`, as described in [`AGENTS.md`](AGENTS.md).
+
+## License
+
+ClockWork is released under the MIT License. See [`LICENSE`](LICENSE).
