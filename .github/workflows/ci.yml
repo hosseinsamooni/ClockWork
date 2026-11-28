@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: macOS Build, Test, and Bundle Smoke Check
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Validate Raycast scripts syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          scripts=(raycast-scripts/*.sh)
+          if [[ ${#scripts[@]} -eq 0 ]]; then
+            echo "Error: no Raycast scripts found in raycast-scripts/" >&2
+            exit 1
+          fi
+          for script in "${scripts[@]}"; do
+            bash -n "$script"
+          done
+
+      - name: Build Swift targets
+        run: swift build
+
+      - name: Run Swift tests
+        run: swift test
+
+      - name: Package ClockWork.app (non-install mode)
+        run: ./scripts/build-app.sh
+
+      - name: Verify assembled app bundle and Info.plist URL scheme
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="dist/ClockWork.app"
+          PLIST="$APP_DIR/Contents/Info.plist"
+
+          test -d "$APP_DIR"
+          test -x "$APP_DIR/Contents/MacOS/ClockWork"
+          test -x "$APP_DIR/Contents/MacOS/clockwork-cli"
+          test -f "$PLIST"
+
+          plutil -lint "$PLIST"
+
+          SCHEME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$PLIST")"
+          if [[ "$SCHEME" != "clockwork" ]]; then
+            echo "Error: expected URL scheme 'clockwork', got '$SCHEME'" >&2
+            exit 1
+          fi
