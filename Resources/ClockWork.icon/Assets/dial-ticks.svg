@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <line x1="512.00" y1="290.00" x2="512.00" y2="254.00" stroke="#FFFFFF" stroke-width="18.0" stroke-linecap="round"/>
+  <line x1="629.00" y1="309.35" x2="641.00" y2="288.57" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="714.65" y1="395.00" x2="735.43" y2="383.00" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="734.00" y1="512.00" x2="770.00" y2="512.00" stroke="#FFFFFF" stroke-width="18.0" stroke-linecap="round"/>
+  <line x1="714.65" y1="629.00" x2="735.43" y2="641.00" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="629.00" y1="714.65" x2="641.00" y2="735.43" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="512.00" y1="734.00" x2="512.00" y2="770.00" stroke="#FFFFFF" stroke-width="18.0" stroke-linecap="round"/>
+  <line x1="395.00" y1="714.65" x2="383.00" y2="735.43" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="309.35" y1="629.00" x2="288.57" y2="641.00" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="290.00" y1="512.00" x2="254.00" y2="512.00" stroke="#FFFFFF" stroke-width="18.0" stroke-linecap="round"/>
+  <line x1="309.35" y1="395.00" x2="288.57" y2="383.00" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="395.00" y1="309.35" x2="383.00" y2="288.57" stroke="#FFFFFF" stroke-width="10.0" stroke-linecap="round"/>
+</svg>

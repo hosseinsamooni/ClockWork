@@ -84,8 +84,10 @@ private final class MenuBarPanelController: NSObject {
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
-        let image = NSImage(systemSymbolName: "clock", accessibilityDescription: "ClockWork")
+        let image = Bundle.main.image(forResource: "MenuBarIcon")
+            ?? NSImage(systemSymbolName: "clock", accessibilityDescription: "ClockWork")
         image?.isTemplate = true
+        image?.accessibilityDescription = "ClockWork"
         button.image = image
         button.target = self
         button.action = #selector(togglePanel(_:))

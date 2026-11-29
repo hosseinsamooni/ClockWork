@@ -66,6 +66,24 @@ if command -v vtool >/dev/null 2>&1 && command -v xcrun >/dev/null 2>&1; then
   fi
 fi
 
+if command -v xcrun >/dev/null 2>&1 && [[ -d "$ROOT_DIR/Resources/ClockWork.icon" ]]; then
+  echo "Compiling app icon from Resources/ClockWork.icon..."
+  xcrun actool "$ROOT_DIR/Resources/ClockWork.icon" \
+    --compile "$RESOURCES_DIR" \
+    --app-icon ClockWork \
+    --enable-on-demand-resources NO \
+    --development-region en \
+    --target-device mac \
+    --minimum-deployment-target 14.0 \
+    --platform macosx \
+    --output-partial-info-plist /dev/null >/dev/null
+fi
+
+if [[ -d "$ROOT_DIR/Resources/MenuBarIcon" ]]; then
+  cp "$ROOT_DIR/Resources/MenuBarIcon/MenuBarIcon.png" "$RESOURCES_DIR/"
+  cp "$ROOT_DIR/Resources/MenuBarIcon/MenuBarIcon@2x.png" "$RESOURCES_DIR/"
+fi
+
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -76,6 +94,10 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key>
   <string>ClockWork</string>
   <key>CFBundleExecutable</key>
+  <string>ClockWork</string>
+  <key>CFBundleIconFile</key>
+  <string>ClockWork</string>
+  <key>CFBundleIconName</key>
   <string>ClockWork</string>
   <key>CFBundleIdentifier</key>
   <string>com.clockwork.app</string>
