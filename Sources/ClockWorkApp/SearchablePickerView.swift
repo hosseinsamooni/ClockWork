@@ -1,3 +1,4 @@
+import ClockWorkCore
 import SwiftUI
 
 struct SearchablePickerItem: Identifiable, Hashable {
@@ -13,16 +14,25 @@ struct SearchablePickerView: View {
     let items: [SearchablePickerItem]
     let selectedID: String
     let theme: RegionTheme
+    let glassNamespace: Namespace.ID
     let onSelect: (String) -> Void
     let onCancel: () -> Void
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var isSearchFocused: Bool
     @State private var query: String = ""
 
+    private let containerPadding: CGFloat = 8
+    private let cardCornerRadius: CGFloat = 12
+
     private var filteredItems: [SearchablePickerItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return items }
-        return items.filter { $0.searchText.localizedCaseInsensitiveContains(trimmed) }
+        PickerSearchEngine.rank(
+            items: items,
+            query: query,
+            title: \.title,
+            secondaryText: \.searchText
+        )
     }
 
     var body: some View {
@@ -31,19 +41,20 @@ struct SearchablePickerView: View {
                 Button(action: onCancel) {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 13, weight: .regular))
+                            .frame(width: 16, height: 16)
                         Text("Back")
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(theme.tileBackground(for: colorScheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(theme.hairline(for: colorScheme), lineWidth: 0.75)
+                    .frame(height: 32)
+                    .chromeGlassSurface(
+                        cornerRadius: 8,
+                        fallbackBackground: theme.raisedSurface(for: colorScheme, reduceTransparency: reduceTransparency),
+                        fallbackBorder: theme.hairline(for: colorScheme, reduceTransparency: reduceTransparency)
                     )
+                    .chromeGlassMorph(id: "chrome-top", in: glassNamespace)
                 }
                 .buttonStyle(.plain)
 
@@ -51,23 +62,30 @@ struct SearchablePickerView: View {
 
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.primary)
 
                 Spacer()
 
                 Color.clear
-                    .frame(width: 56, height: 1)
+                    .frame(width: 64, height: 1)
             }
             .padding(.horizontal, 4)
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .regular))
                     .frame(width: 16, height: 16)
 
                 TextField(placeholder, text: $query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
+                    .focused($isSearchFocused)
+                    .onSubmit {
+                        if let first = filteredItems.first {
+                            onSelect(first.id)
+                        }
+                    }
 
                 if !query.isEmpty {
                     Button {
@@ -75,7 +93,7 @@ struct SearchablePickerView: View {
                     } label: {
                         Image(systemName: "xmark")
                             .foregroundStyle(.secondary)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 12, weight: .regular))
                             .frame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
@@ -83,11 +101,11 @@ struct SearchablePickerView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .liquidGlassTile(
-                cornerRadius: 12,
-                tint: theme.glassTileTint(for: colorScheme),
-                borderColor: theme.hairline(for: colorScheme)
+            .frame(height: 36)
+            .surfaceCard(
+                cornerRadius: cardCornerRadius,
+                background: theme.surfaceBackground(for: colorScheme, reduceTransparency: reduceTransparency),
+                borderColor: theme.hairline(for: colorScheme, reduceTransparency: reduceTransparency)
             )
 
             if filteredItems.isEmpty {
@@ -100,18 +118,17 @@ struct SearchablePickerView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LiquidGlassGroup(spacing: 8) {
-                            LazyVStack(spacing: 8) {
-                                ForEach(filteredItems) { item in
-                                    PickerRowButton(
-                                        item: item,
-                                        isSelected: item.id == selectedID,
-                                        theme: theme
-                                    ) {
-                                        onSelect(item.id)
-                                    }
-                                    .id(item.id)
+                        LazyVStack(spacing: 4) {
+                            ForEach(filteredItems) { item in
+                                PickerRowButton(
+                                    item: item,
+                                    isSelected: item.id == selectedID,
+                                    cornerRadius: cardCornerRadius,
+                                    theme: theme
+                                ) {
+                                    onSelect(item.id)
                                 }
+                                .id(item.id)
                             }
                         }
                     }
@@ -120,53 +137,37 @@ struct SearchablePickerView: View {
                             proxy.scrollTo(selectedID, anchor: .center)
                         }
                     }
+                    .onChange(of: query) { _, newValue in
+                        if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            if filteredItems.contains(where: { $0.id == selectedID }) {
+                                proxy.scrollTo(selectedID, anchor: .center)
+                            }
+                        } else if let firstID = filteredItems.first?.id {
+                            proxy.scrollTo(firstID, anchor: .top)
+                        }
+                    }
                 }
             }
         }
-        .padding(12)
+        .padding(containerPadding)
         .frame(width: 396, height: 480)
-        .background(
-            ZStack {
-                VisualEffectSurface(material: .hudWindow, blendingMode: .behindWindow)
-                theme.windowBackground(for: colorScheme)
-                RadialGradient(
-                    colors: [
-                        theme.accent.opacity(colorScheme == .dark ? 0.24 : 0.16),
-                        .clear
-                    ],
-                    center: .topLeading,
-                    startRadius: 8,
-                    endRadius: 240
-                )
+        .onAppear {
+            Task { @MainActor in
+                isSearchFocused = true
             }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65),
-                            theme.hairline(for: colorScheme)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.75
-                )
-        )
-        .background(SoftWindowCornerAccessor(cornerRadius: 32))
-        .clearWindowContainerBackground()
+        }
     }
 }
 
 private struct PickerRowButton: View {
     let item: SearchablePickerItem
     let isSelected: Bool
+    let cornerRadius: CGFloat
     let theme: RegionTheme
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
@@ -181,7 +182,7 @@ private struct PickerRowButton: View {
 
                     if let subtitle = item.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -190,24 +191,32 @@ private struct PickerRowButton: View {
                 Spacer()
 
                 if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .medium))
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(theme.accent)
+                        .frame(width: 16, height: 16)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .liquidGlassTile(
-                cornerRadius: 12,
-                tint: isSelected
-                    ? theme.accent.opacity(colorScheme == .dark ? 0.24 : 0.16)
-                    : theme.glassTileTint(for: colorScheme, isHovered: isHovered),
+            .surfaceCard(
+                cornerRadius: cornerRadius,
+                background: isSelected
+                    ? theme.raisedSurface(for: colorScheme, reduceTransparency: reduceTransparency)
+                    : theme.surfaceBackground(
+                        for: colorScheme,
+                        isHovered: isHovered,
+                        reduceTransparency: reduceTransparency
+                    ),
                 borderColor: isSelected
-                    ? theme.accent.opacity(0.55)
-                    : theme.tileBorder(for: colorScheme, isHovered: isHovered),
-                isInteractive: true
+                    ? theme.accent.opacity(0.45)
+                    : theme.surfaceBorder(
+                        for: colorScheme,
+                        isHovered: isHovered,
+                        reduceTransparency: reduceTransparency
+                    )
             )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering in

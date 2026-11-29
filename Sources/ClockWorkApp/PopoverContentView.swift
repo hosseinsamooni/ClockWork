@@ -5,10 +5,13 @@ struct PopoverContentView: View {
     @Bindable var viewModel: ClockWorkViewModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var activeScreen: ActiveScreen = .main
     @State private var ntpDraft: String = ""
+    @State private var refreshSpinCount: Int = 0
+    @Namespace private var glassNamespace
 
     private enum ActiveScreen {
         case main
@@ -17,193 +20,143 @@ struct PopoverContentView: View {
     }
 
     private let popoverWidth: CGFloat = 396
-    private let containerPadding: CGFloat = 12
+    private let containerPadding: CGFloat = 8
     private let gridGap: CGFloat = 8
-    private let tileCornerRadius: CGFloat = 20
-    private var windowCornerRadius: CGFloat { tileCornerRadius + containerPadding }
+    private let cardCornerRadius: CGFloat = 12
 
     private var theme: RegionTheme {
         RegionTheme.forRegionIdentifier(viewModel.state.regionIdentifier)
     }
 
     var body: some View {
-        Group {
-            switch activeScreen {
-            case .main:
-                mainView
-            case .timeZonePicker:
-                SearchablePickerView(
-                    title: "Time zone city",
-                    placeholder: "Search city or zone",
-                    items: viewModel.timeZoneCities.map { city in
-                        let utcOffset = TimeZone(identifier: city.id).map {
-                            ClockWorkViewModel.utcOffsetString(for: $0, at: viewModel.now)
-                        } ?? ""
-                        let subtitle = utcOffset.isEmpty ? city.id : "\(utcOffset) · \(city.id)"
-                        return SearchablePickerItem(
-                            id: city.id,
-                            title: city.cityDisplay,
-                            subtitle: subtitle,
-                            searchText: "\(city.cityDisplay) \(utcOffset) \(city.timeZoneName) \(city.id)"
-                        )
-                    },
-                    selectedID: viewModel.state.timeZoneIdentifier,
-                    theme: theme,
-                    onSelect: { identifier in
-                        withAnimation(transitionAnimation) {
-                            activeScreen = .main
+        ChromeGlassContainer {
+            ZStack {
+                switch activeScreen {
+                case .main:
+                    mainView
+                case .timeZonePicker:
+                    SearchablePickerView(
+                        title: "Time zone city",
+                        placeholder: "Search city or zone",
+                        items: viewModel.timeZoneCities.map { city in
+                            let tz = TimeZone(identifier: city.id)
+                            let utcOffset = tz.map {
+                                ClockWorkViewModel.utcOffsetString(for: $0, at: viewModel.now)
+                            } ?? ""
+                            let abbreviation = tz?.abbreviation(for: viewModel.now) ?? ""
+                            let subtitle = utcOffset.isEmpty ? city.id : "\(utcOffset) · \(city.id)"
+                            return SearchablePickerItem(
+                                id: city.id,
+                                title: city.cityDisplay,
+                                subtitle: subtitle,
+                                searchText: "\(city.cityDisplay) \(utcOffset) \(abbreviation) \(city.timeZoneName) \(city.id)"
+                            )
+                        },
+                        selectedID: viewModel.state.timeZoneIdentifier,
+                        theme: theme,
+                        glassNamespace: glassNamespace,
+                        onSelect: { identifier in
+                            withAnimation(transitionAnimation) {
+                                activeScreen = .main
+                            }
+                            viewModel.setTimeZone(identifier)
+                        },
+                        onCancel: {
+                            withAnimation(transitionAnimation) {
+                                activeScreen = .main
+                            }
                         }
-                        viewModel.setTimeZone(identifier)
-                    },
-                    onCancel: {
-                        withAnimation(transitionAnimation) {
-                            activeScreen = .main
+                    )
+                case .regionPicker:
+                    SearchablePickerView(
+                        title: "System region",
+                        placeholder: "Search region",
+                        items: viewModel.regions.map { region in
+                            SearchablePickerItem(
+                                id: region.id,
+                                title: region.displayName,
+                                subtitle: region.id,
+                                searchText: "\(region.displayName) \(region.id)"
+                            )
+                        },
+                        selectedID: viewModel.state.regionIdentifier,
+                        theme: theme,
+                        glassNamespace: glassNamespace,
+                        onSelect: { localeIdentifier in
+                            withAnimation(transitionAnimation) {
+                                activeScreen = .main
+                            }
+                            viewModel.setRegion(localeIdentifier)
+                        },
+                        onCancel: {
+                            withAnimation(transitionAnimation) {
+                                activeScreen = .main
+                            }
                         }
-                    }
-                )
-            case .regionPicker:
-                SearchablePickerView(
-                    title: "System region",
-                    placeholder: "Search region",
-                    items: viewModel.regions.map { region in
-                        SearchablePickerItem(
-                            id: region.id,
-                            title: region.displayName,
-                            subtitle: region.id,
-                            searchText: "\(region.displayName) \(region.id)"
-                        )
-                    },
-                    selectedID: viewModel.state.regionIdentifier,
-                    theme: theme,
-                    onSelect: { localeIdentifier in
-                        withAnimation(transitionAnimation) {
-                            activeScreen = .main
-                        }
-                        viewModel.setRegion(localeIdentifier)
-                    },
-                    onCancel: {
-                        withAnimation(transitionAnimation) {
-                            activeScreen = .main
-                        }
-                    }
-                )
+                    )
+                }
             }
         }
+        .background(Color.clear)
         .tint(theme.accent)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: viewModel.state.regionIdentifier)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: viewModel.state.regionIdentifier)
         .onAppear {
             viewModel.refresh()
         }
     }
 
     private var mainView: some View {
-        LiquidGlassGroup(spacing: gridGap) {
-            VStack(spacing: gridGap) {
-                headerBar
+        VStack(spacing: gridGap) {
+            headerBar
 
-                if let errorMessage = viewModel.errorMessage {
-                    errorBanner(message: errorMessage)
-                }
+            if let errorMessage = viewModel.errorMessage {
+                errorBanner(message: errorMessage)
+            }
 
-                // Row 1: 2x1 Hero Clock Tile (colorful regional centerpiece)
-                heroClockTile
+            heroClockTile
 
-                // Row 2: 1x1 + 1x1 Quick Toggles
+            HStack(alignment: .top, spacing: gridGap) {
+                autoTimeTile
+                twentyFourHourTile
+            }
+
+            if viewModel.isEditingNTP {
+                ntpSourceTile(isExpanded: true)
+                manualTimeTile
+            } else {
                 HStack(alignment: .top, spacing: gridGap) {
-                    autoTimeTile
-                    twentyFourHourTile
-                }
-
-                // Row 3: NTP Source & Manual Set (2x1 expanded when editing NTP, else 1x1 + 1x1)
-                if viewModel.isEditingNTP {
-                    ntpSourceTile(isExpanded: true)
+                    ntpSourceTile(isExpanded: false)
                     manualTimeTile
-                } else {
-                    HStack(alignment: .top, spacing: gridGap) {
-                        ntpSourceTile(isExpanded: false)
-                        manualTimeTile
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-
-                // Row 4: 1x1 + 1x1 Time Zone Auto & City Picker
-                HStack(alignment: .top, spacing: gridGap) {
-                    autoTimeZoneTile
-                    timeZoneCityTile
                 }
                 .fixedSize(horizontal: false, vertical: true)
-
-                // Row 5: 2x1 Region Picker
-                regionTile
-
-                footerBar
             }
-            .padding(containerPadding)
+
+            HStack(alignment: .top, spacing: gridGap) {
+                autoTimeZoneTile
+                timeZoneCityTile
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            regionTile
+
+            footerBar
         }
+        .padding(containerPadding)
         .frame(width: popoverWidth)
         .fixedSize(horizontal: false, vertical: true)
-        .background(windowBackdrop)
-        .clipShape(RoundedRectangle(cornerRadius: windowCornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: windowCornerRadius, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65),
-                            theme.hairline(for: colorScheme)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.75
-                )
-        )
-        .background(SoftWindowCornerAccessor(cornerRadius: windowCornerRadius))
-        .clearWindowContainerBackground()
-    }
-
-    private var windowBackdrop: some View {
-        ZStack {
-            VisualEffectSurface(material: .hudWindow, blendingMode: .behindWindow)
-            theme.windowBackground(for: colorScheme)
-
-            // Directional regional light field for the Liquid Glass tiles to refract.
-            RadialGradient(
-                colors: [
-                    theme.accent.opacity(colorScheme == .dark ? 0.28 : 0.18),
-                    .clear
-                ],
-                center: .topLeading,
-                startRadius: 8,
-                endRadius: 240
-            )
-            RadialGradient(
-                colors: [
-                    theme.secondaryAccent.opacity(colorScheme == .dark ? 0.18 : 0.12),
-                    .clear
-                ],
-                center: .bottomTrailing,
-                startRadius: 8,
-                endRadius: 220
-            )
-        }
     }
 
     // MARK: - Header & Footer
 
     private var headerBar: some View {
         HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(theme.accent.opacity(colorScheme == .dark ? 0.24 : 0.16))
-                    .frame(width: 28, height: 28)
-                Image(systemName: "clock.fill")
-                    .foregroundStyle(theme.accent)
-                    .font(.system(size: 13, weight: .medium))
-            }
+            Image(systemName: "clock")
+                .foregroundStyle(.secondary)
+                .font(.system(size: 14, weight: .regular))
+                .frame(width: 16, height: 16)
 
             Text("ClockWork")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.primary)
 
             Spacer()
@@ -213,21 +166,25 @@ struct PopoverContentView: View {
                     .controlSize(.small)
             }
 
-            regionColorPill
-
             Button {
+                if !reduceMotion {
+                    refreshSpinCount += 1
+                }
                 viewModel.refresh()
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(Double(refreshSpinCount) * 360))
+                    .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.2), value: refreshSpinCount)
+                    .symbolEffect(.pulse, isActive: !reduceMotion && viewModel.isApplying)
                     .frame(width: 28, height: 28)
-                    .background(theme.tileBackground(for: colorScheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(theme.hairline(for: colorScheme), lineWidth: 0.75)
+                    .chromeGlassSurface(
+                        cornerRadius: 8,
+                        fallbackBackground: theme.raisedSurface(for: colorScheme, reduceTransparency: reduceTransparency),
+                        fallbackBorder: theme.hairline(for: colorScheme, reduceTransparency: reduceTransparency)
                     )
+                    .chromeGlassMorph(id: "chrome-top", in: glassNamespace)
             }
             .buttonStyle(.plain)
             .help("Refresh state")
@@ -235,26 +192,7 @@ struct PopoverContentView: View {
             .disabled(viewModel.isApplying)
         }
         .padding(.horizontal, 4)
-        .padding(.bottom, 4)
-    }
-
-    private var regionColorPill: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(theme.accent)
-                .frame(width: 6, height: 6)
-            Text(theme.regionCode)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(theme.tileBackground(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(theme.hairline(for: colorScheme), lineWidth: 0.75)
-        )
+        .frame(height: 32)
     }
 
     private var footerBar: some View {
@@ -262,49 +200,62 @@ struct PopoverContentView: View {
             Button {
                 viewModel.openSystemSettings()
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 12, weight: .regular))
+                        .font(.system(size: 13, weight: .regular))
+                        .frame(width: 16, height: 16)
                     Text("System Settings")
                         .font(.system(size: 12, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(theme.tileBackground(for: colorScheme))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(theme.hairline(for: colorScheme), lineWidth: 0.75)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .chromeGlassSurface(
+                    cornerRadius: 8,
+                    fallbackBackground: theme.raisedSurface(for: colorScheme, reduceTransparency: reduceTransparency),
+                    fallbackBorder: theme.hairline(for: colorScheme, reduceTransparency: reduceTransparency)
                 )
+                .chromeGlassMorph(id: "chrome-settings", in: glassNamespace)
             }
             .buttonStyle(.plain)
 
             Spacer()
 
-            Button("Quit") {
+            Button {
                 NSApp.terminate(nil)
+            } label: {
+                Text("Quit")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .chromeGlassSurface(
+                        cornerRadius: 8,
+                        fallbackBackground: theme.raisedSurface(for: colorScheme, reduceTransparency: reduceTransparency),
+                        fallbackBorder: theme.hairline(for: colorScheme, reduceTransparency: reduceTransparency)
+                    )
+                    .chromeGlassMorph(id: "chrome-quit", in: glassNamespace)
             }
-            .controlSize(.small)
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 4)
-        .padding(.top, 4)
     }
 
-    // MARK: - Bento Tiles
+    // MARK: - Instrument Cards
 
     private var heroClockTile: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                 .fill(theme.accent)
-                .frame(width: 4)
+                .frame(width: 3)
                 .padding(.vertical, 2)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(liveTimeString)
                     .font(.system(size: 32, weight: .medium))
                     .monospacedDigit()
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: liveTimeString)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -318,39 +269,36 @@ struct PopoverContentView: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 8) {
-                statusBadge(
-                    label: viewModel.state.autoTimeEnabled ? "Auto Sync" : "Manual",
-                    dotColor: viewModel.state.autoTimeEnabled ? syncedDotColor : manualDotColor
-                )
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(viewModel.state.autoTimeEnabled ? syncedDotColor : manualDotColor)
+                        .frame(width: 6, height: 6)
+
+                    Text(viewModel.state.autoTimeEnabled ? "Auto sync" : "Manual")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                }
 
                 Text("\(viewModel.state.timeZoneCityName) · \(viewModel.utcOffsetString)")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(theme.insetSurface(for: colorScheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlassTile(
-            cornerRadius: tileCornerRadius,
-            tint: theme.heroGlassTint(for: colorScheme),
-            borderColor: theme.heroBorder(for: colorScheme)
+        .surfaceCard(
+            cornerRadius: cardCornerRadius,
+            background: theme.heroBackground(for: colorScheme, reduceTransparency: reduceTransparency),
+            borderColor: theme.heroBorder(for: colorScheme, reduceTransparency: reduceTransparency)
         )
     }
 
     private var autoTimeTile: some View {
-        BentoTile(theme: theme) {
+        InstrumentCard(cornerRadius: cardCornerRadius, theme: theme) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    BentoIconBadge(
-                        systemName: "antenna.radiowaves.left.and.right",
-                        tint: viewModel.state.autoTimeEnabled ? syncedDotColor : .secondary,
-                        colorScheme: colorScheme
-                    )
+                    CardIcon(systemName: "antenna.radiowaves.left.and.right")
                     Spacer()
                     Toggle(
                         "Set date and time automatically",
@@ -367,10 +315,10 @@ struct PopoverContentView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Auto Time")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                     Text(viewModel.state.autoTimeEnabled ? "Network synced" : "Manual override")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -379,14 +327,10 @@ struct PopoverContentView: View {
     }
 
     private var twentyFourHourTile: some View {
-        BentoTile(theme: theme) {
+        InstrumentCard(cornerRadius: cardCornerRadius, theme: theme) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    BentoIconBadge(
-                        systemName: "clock.badge.checkmark",
-                        tint: theme.accent,
-                        colorScheme: colorScheme
-                    )
+                    CardIcon(systemName: "clock.badge.checkmark")
                     Spacer()
                     Toggle(
                         "24-hour time",
@@ -403,10 +347,10 @@ struct PopoverContentView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("24-Hour Clock")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                     Text(viewModel.state.is24HourTime ? "24h (14:30)" : "12h (2:30 PM)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -415,17 +359,13 @@ struct PopoverContentView: View {
     }
 
     private func ntpSourceTile(isExpanded: Bool) -> some View {
-        BentoTile(theme: theme) {
+        InstrumentCard(cornerRadius: cardCornerRadius, theme: theme) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    BentoIconBadge(
-                        systemName: "server.rack",
-                        tint: theme.accent,
-                        colorScheme: colorScheme
-                    )
+                    CardIcon(systemName: "server.rack")
 
                     Text("NTP Source")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
 
                     Spacer()
@@ -447,15 +387,15 @@ struct PopoverContentView: View {
                 } else {
                     Spacer(minLength: 0)
                     Text(viewModel.state.ntpServer)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.insetSurface(for: colorScheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(theme.insetSurface(for: colorScheme, reduceTransparency: reduceTransparency))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
             }
             .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -465,17 +405,13 @@ struct PopoverContentView: View {
     }
 
     private var manualTimeTile: some View {
-        BentoTile(theme: theme) {
+        InstrumentCard(cornerRadius: cardCornerRadius, theme: theme) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    BentoIconBadge(
-                        systemName: "calendar.badge.clock",
-                        tint: manualDotColor,
-                        colorScheme: colorScheme
-                    )
+                    CardIcon(systemName: "calendar.badge.clock")
 
                     Text("Set Manually")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
 
                     Spacer()
@@ -497,7 +433,7 @@ struct PopoverContentView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.small)
-                .buttonStyle(.borderedProminent)
+                .applyProminentGlassButtonStyle()
             }
             .frame(maxHeight: .infinity, alignment: .topLeading)
         }
@@ -506,14 +442,10 @@ struct PopoverContentView: View {
     }
 
     private var autoTimeZoneTile: some View {
-        BentoTile(theme: theme) {
+        InstrumentCard(cornerRadius: cardCornerRadius, theme: theme) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    BentoIconBadge(
-                        systemName: "location.fill",
-                        tint: viewModel.state.autoTimeZoneEnabled ? syncedDotColor : .secondary,
-                        colorScheme: colorScheme
-                    )
+                    CardIcon(systemName: "location")
                     Spacer()
                     Toggle(
                         "Set time zone automatically",
@@ -530,10 +462,10 @@ struct PopoverContentView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Auto Zone")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                     Text(viewModel.state.timeZoneDisplayName)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -544,7 +476,8 @@ struct PopoverContentView: View {
     }
 
     private var timeZoneCityTile: some View {
-        InteractiveBentoTile(
+        InteractiveInstrumentCard(
+            cornerRadius: cardCornerRadius,
             theme: theme,
             isDisabled: viewModel.state.autoTimeZoneEnabled || viewModel.isApplying
         ) {
@@ -554,23 +487,19 @@ struct PopoverContentView: View {
         } content: {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    BentoIconBadge(
-                        systemName: "mappin.and.ellipse",
-                        tint: theme.accent,
-                        colorScheme: colorScheme
-                    )
+                    CardIcon(systemName: "mappin.and.ellipse")
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(.tertiary)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Zone City")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                     Text("\(viewModel.state.timeZoneCityName) · \(viewModel.utcOffsetString)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -580,7 +509,8 @@ struct PopoverContentView: View {
     }
 
     private var regionTile: some View {
-        InteractiveBentoTile(
+        InteractiveInstrumentCard(
+            cornerRadius: cardCornerRadius,
             theme: theme,
             isDisabled: viewModel.state.autoTimeZoneEnabled || viewModel.isApplying
         ) {
@@ -589,18 +519,14 @@ struct PopoverContentView: View {
             }
         } content: {
             HStack(spacing: 12) {
-                BentoIconBadge(
-                    systemName: "globe",
-                    tint: theme.secondaryAccent,
-                    colorScheme: colorScheme
-                )
+                CardIcon(systemName: "globe")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("System Region")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.primary)
                     Text(viewModel.state.regionDisplayName)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -612,16 +538,12 @@ struct PopoverContentView: View {
                         .fill(theme.accent)
                         .frame(width: 6, height: 6)
                     Text(viewModel.state.regionIdentifier)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(theme.insetSurface(for: colorScheme))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -656,7 +578,7 @@ struct PopoverContentView: View {
                     viewModel.setNTPServer(trimmed)
                 }
                 .controlSize(.small)
-                .buttonStyle(.borderedProminent)
+                .applyProminentGlassButtonStyle()
                 .disabled(
                     viewModel.isApplying ||
                     ntpDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -664,19 +586,19 @@ struct PopoverContentView: View {
             }
         }
         .padding(8)
-        .background(theme.insetSurface(for: colorScheme))
+        .background(theme.insetSurface(for: colorScheme, reduceTransparency: reduceTransparency))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(theme.hairline(for: colorScheme), lineWidth: 0.5)
+                .strokeBorder(theme.hairline(for: colorScheme, reduceTransparency: reduceTransparency), lineWidth: 1)
         )
     }
 
     private func errorBanner(message: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(errorColor)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 14, weight: .regular))
                 .frame(width: 16, height: 16)
 
             Text(message)
@@ -690,46 +612,26 @@ struct PopoverContentView: View {
                 viewModel.dismissError()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 16, height: 16)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss error")
         }
         .padding(12)
-        .background(errorColor.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: tileCornerRadius, style: .continuous))
+        .background(errorColor.opacity(0.10))
+        .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: tileCornerRadius, style: .continuous)
-                .stroke(errorColor.opacity(0.32), lineWidth: 0.75)
-        )
-    }
-
-    private func statusBadge(label: String, dotColor: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 6, height: 6)
-
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.primary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(theme.insetSurface(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(theme.hairline(for: colorScheme), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
+                .strokeBorder(errorColor.opacity(0.30), lineWidth: 1)
         )
     }
 
     // MARK: - Formatting & Tokens
 
     private var transitionAnimation: Animation? {
-        reduceMotion ? nil : .easeOut(duration: 0.16)
+        reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.18)
     }
 
     private var liveTimeString: String {
@@ -750,67 +652,63 @@ struct PopoverContentView: View {
 
     private var syncedDotColor: Color {
         colorScheme == .dark
-            ? Color(red: 0.30, green: 0.76, blue: 0.54)
-            : Color(red: 0.09, green: 0.64, blue: 0.29)
+            ? Color(red: 0.298, green: 0.765, blue: 0.541) // #4cc38a
+            : Color(red: 0.086, green: 0.639, blue: 0.290) // #16a34a
     }
 
     private var manualDotColor: Color {
-        Color(red: 0.88, green: 0.54, blue: 0.14)
+        Color(red: 0.851, green: 0.467, blue: 0.024) // #d97706
     }
 
     private var errorColor: Color {
         colorScheme == .dark
-            ? Color(red: 0.90, green: 0.28, blue: 0.30)
-            : Color(red: 0.86, green: 0.15, blue: 0.15)
+            ? Color(red: 0.898, green: 0.282, blue: 0.302) // #e5484d
+            : Color(red: 0.863, green: 0.149, blue: 0.149) // #dc2626
     }
 }
 
-// MARK: - Bento Components
+// MARK: - Card Primitives
 
-private struct BentoIconBadge: View {
+private struct CardIcon: View {
     let systemName: String
-    let tint: Color
-    let colorScheme: ColorScheme
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(tint.opacity(colorScheme == .dark ? 0.18 : 0.14))
-                .frame(width: 28, height: 28)
-            Image(systemName: systemName)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(tint)
-        }
+        Image(systemName: systemName)
+            .font(.system(size: 14, weight: .regular))
+            .foregroundStyle(.secondary)
+            .frame(width: 16, height: 16)
     }
 }
 
-private struct BentoTile<Content: View>: View {
+private struct InstrumentCard<Content: View>: View {
+    var cornerRadius: CGFloat = 12
     let theme: RegionTheme
-    var cornerRadius: CGFloat = 20
     @ViewBuilder let content: Content
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         content
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlassTile(
+            .surfaceCard(
                 cornerRadius: cornerRadius,
-                tint: theme.glassTileTint(for: colorScheme),
-                borderColor: theme.tileBorder(for: colorScheme)
+                background: theme.surfaceBackground(for: colorScheme, reduceTransparency: reduceTransparency),
+                borderColor: theme.surfaceBorder(for: colorScheme, reduceTransparency: reduceTransparency)
             )
     }
 }
 
-private struct InteractiveBentoTile<Content: View>: View {
+private struct InteractiveInstrumentCard<Content: View>: View {
+    var cornerRadius: CGFloat = 12
     let theme: RegionTheme
     let isDisabled: Bool
-    var cornerRadius: CGFloat = 20
     let action: () -> Void
     @ViewBuilder let content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
@@ -819,21 +717,93 @@ private struct InteractiveBentoTile<Content: View>: View {
             content
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .liquidGlassTile(
+                .surfaceCard(
                     cornerRadius: cornerRadius,
-                    tint: theme.glassTileTint(for: colorScheme, isHovered: isHovered && !isDisabled),
-                    borderColor: theme.tileBorder(for: colorScheme, isHovered: isHovered && !isDisabled),
-                    isInteractive: !isDisabled
+                    background: theme.surfaceBackground(
+                        for: colorScheme,
+                        isHovered: isHovered && !isDisabled,
+                        reduceTransparency: reduceTransparency
+                    ),
+                    borderColor: theme.surfaceBorder(
+                        for: colorScheme,
+                        isHovered: isHovered && !isDisabled,
+                        reduceTransparency: reduceTransparency
+                    )
                 )
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardPressButtonStyle(reduceMotion: reduceMotion))
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.45 : 1.0)
         .onHover { hovering in
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
                 isHovered = hovering
             }
+        }
+    }
+}
+
+private struct CardPressButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1.0)
+            .animation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0.25), value: configuration.isPressed)
+    }
+}
+
+private struct ChromeGlassContainer<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: 24) {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func chromeGlassSurface(
+        cornerRadius: CGFloat = 8,
+        fallbackBackground: Color,
+        fallbackBorder: Color
+    ) -> some View {
+        if #available(macOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius))
+        } else {
+            self
+                .background(fallbackBackground)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(fallbackBorder, lineWidth: 1)
+                )
+        }
+    }
+
+    @ViewBuilder
+    func chromeGlassMorph(id: String, in namespace: Namespace.ID) -> some View {
+        if #available(macOS 26.0, *) {
+            self
+                .glassEffectID(id, in: namespace)
+                .glassEffectTransition(.materialize)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func applyProminentGlassButtonStyle() -> some View {
+        if #available(macOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+        } else {
+            self.buttonStyle(.borderedProminent)
         }
     }
 }

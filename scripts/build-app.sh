@@ -57,6 +57,15 @@ cp "$APP_BIN" "$MACOS_DIR/ClockWork"
 cp "$CLI_BIN" "$MACOS_DIR/clockwork-cli"
 chmod +x "$MACOS_DIR/ClockWork" "$MACOS_DIR/clockwork-cli"
 
+if command -v vtool >/dev/null 2>&1 && command -v xcrun >/dev/null 2>&1; then
+  MINOS="$(vtool -show-build "$MACOS_DIR/ClockWork" | awk '/minos/{print $2; exit}')"
+  SDK_VER="$(xcrun --sdk macosx --show-sdk-version)"
+  if [[ -n "$MINOS" && -n "$SDK_VER" ]]; then
+    echo "Patching Mach-O LC_BUILD_VERSION (minos=$MINOS, sdk=$SDK_VER)..."
+    vtool -set-build-version macos "$MINOS" "$SDK_VER" -replace "$MACOS_DIR/ClockWork" -output "$MACOS_DIR/ClockWork"
+  fi
+fi
+
 cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
